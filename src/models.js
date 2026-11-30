@@ -2,7 +2,7 @@ const { join } = require('node:path');
 const { performance } = require('node:perf_hooks');
 const ort = require('onnxruntime-node');
 const sharp = require('sharp');
-const { rgb, gray } = require('./images');
+const { rgb, gray, featherAlpha } = require('./images');
 
 const SAM_SIZE = 1024;
 const LAMA_SIZE = 512;
@@ -108,7 +108,7 @@ class Models {
     return { mask, score: scores[best], cacheHit, encodeMs, decodeMs };
   }
 
-  async erase(image, mask, bbox, output, stage) {
+  async erase(image, mask, bbox, output, stage, featherRadius = 0) {
     stage('裁剪选区和上下文');
     const prepStart = performance.now();
     const crop = cropBox(bbox, image.width, image.height);
@@ -154,6 +154,7 @@ class Models {
     const compositeStart = performance.now();
     const restored = await sharp(patch, { raw: { width: w, height: h, channels: 3 } })
       .resize(crop.width, crop.height, { fit: 'fill' }).raw().toBuffer();
+    const alpha = featherRadius ? featherAlpha(mask, image.width, crop, featherRadius) : null;
     const rgba = Buffer.alloc(crop.width * crop.height * 4);
     for (let y = 0; y < crop.height; y++) {
       for (let x = 0; x < crop.width; x++) {
@@ -162,14 +163,14 @@ class Models {
         rgba[i * 4] = restored[i * 3];
         rgba[i * 4 + 1] = restored[i * 3 + 1];
         rgba[i * 4 + 2] = restored[i * 3 + 2];
-        rgba[i * 4 + 3] = 255;
+        rgba[i * 4 + 3] = alpha ? alpha[i] : 255;
       }
     }
     await rgb(image.file).composite([{
       input: rgba, raw: { width: crop.width, height: crop.height, channels: 4 },
       left: crop.left, top: crop.top,
     }]).png({ compressionLevel: 3 }).toFile(output);
-    return { crop, modelInput: [size, size], prepMs, inferenceMs, compositeMs: roundedMs(compositeStart) };
+    return { crop, modelInput: [size, size], prepMs, inferenceMs, compositeMs: roundedMs(compositeStart), featherRadius };
   }
 }
 

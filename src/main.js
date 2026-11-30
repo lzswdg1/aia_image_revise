@@ -9,7 +9,7 @@ const {
 const { NestFactory } = require('@nestjs/core');
 const { FileInterceptor } = require('@nestjs/platform-express');
 const { Tasks } = require('./tasks');
-const { MAX_EXPAND_RADIUS } = require('./images');
+const { MAX_EXPAND_RADIUS, MAX_FEATHER_RADIUS } = require('./images');
 
 const root = join(__dirname, '..');
 const upload = FileInterceptor('file', { limits: { fileSize: 32 * 1024 * 1024, files: 1 } });
@@ -72,7 +72,11 @@ class ImageController {
     const image = this.tasks.image(body?.imageId);
     const mask = this.tasks.mask(body?.maskId, image.id);
     if (mask.areaRatio > 0.5) throw new BadRequestException('此 Demo 的擦除选区不能超过原图面积的 50%');
-    return this.tasks.add('erase', { image, mask });
+    const featherRadius = body.featherRadius === undefined ? 0 : body.featherRadius;
+    if (!Number.isInteger(featherRadius) || featherRadius < 0 || featherRadius > MAX_FEATHER_RADIUS) {
+      throw new BadRequestException('边缘融合距离须为 0 到 ' + MAX_FEATHER_RADIUS + ' 个原图像素');
+    }
+    return this.tasks.add('erase', { image, mask, featherRadius });
   }
 
   expandSelection(imageId, body) {

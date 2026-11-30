@@ -122,8 +122,9 @@ async function checkCase(width, height, radius, testQueue = false) {
   }
 
   const erase = await api('/api/erasures', {
-    json: { imageId: image.id, maskId: expanded.id }, status: 202,
+    json: { imageId: image.id, maskId: expanded.id, ...(testQueue ? {} : { featherRadius: 3 }) }, status: 202,
   });
+  let feathered;
   if (testQueue) {
     const cancelled = await api('/api/erasures', {
       json: { imageId: image.id, maskId: imported.result.id }, status: 202,
@@ -132,14 +133,18 @@ async function checkCase(width, height, radius, testQueue = false) {
     await api('/api/tasks/' + cancelled.id + '/cancel', { json: {} });
     await done(cancelled, 'cancelled');
     assert.equal((await api('/api/health')).ready, true);
+    await api('/api/erasures', { json: { imageId: image.id, maskId: expanded.id, featherRadius: 13 }, status: 400 });
     const waitingErase = await api('/api/erasures', {
-      json: { imageId: image.id, maskId: imported.result.id }, status: 202,
+      json: { imageId: image.id, maskId: expanded.id, featherRadius: 3 }, status: 202,
     });
     const priorityClick = await segment(points);
     const [clickDone, eraseDone] = await Promise.all([done(priorityClick), done(waitingErase)]);
     assert.ok(clickDone.finishedAt <= eraseDone.startedAt, 'queued click should run before waiting erase');
+    feathered = eraseDone.result;
+    assert.equal(feathered.featherRadius, 3);
   }
   const erased = await done(erase);
+  assert.equal(erased.result.featherRadius, testQueue ? 0 : 3);
   const png = await asset(erased.result.imageUrl);
   const { data: result, info } = await sharp(png).removeAlpha().raw().toBuffer({ resolveWithObject: true });
   assert.deepEqual([info.width, info.height, info.channels], [width, height, 3]);
@@ -157,6 +162,17 @@ async function checkCase(width, height, radius, testQueue = false) {
   assert.ok(changedInExpansion > 0, 'erase must use the expanded mask');
   const center = (sample.cy * width + sample.cx) * 3;
   assert.ok(Math.abs(result[center] - result[center + 1]) < 40, 'center should no longer be red');
+  if (feathered) {
+    const pixels = await sharp(await asset(feathered.imageUrl)).removeAlpha().raw().toBuffer();
+    let blended = 0;
+    for (let i = 0; i < effective.length; i++) {
+      const p = i * 3;
+      if (pixels[p] === result[p] && pixels[p + 1] === result[p + 1] && pixels[p + 2] === result[p + 2]) continue;
+      assert.ok(effective[i] && !predicted[i], 'blending with 4 px expansion must stay in the transition band');
+      blended++;
+    }
+    assert.ok(blended > 0, 'feathering must change some pixels in the transition band');
+  }
 
   const output = join(__dirname, '..', '.poc-data', 'verification');
   if (testQueue) {
@@ -186,7 +202,7 @@ async function checkCase(width, height, radius, testQueue = false) {
   assert.match(await (await fetch(base)).text(), /图片局部擦除/);
   await checkCase(960, 640, 82, true);
   await checkCase(7680, 4320, 250);
-  console.log('通过：本地推理、面积校验、扩选、缓存、排队取消、优先级、原尺寸及扩选外像素检查。');
+  console.log('通过：本地推理、面积校验、扩选、边缘融合、缓存、排队取消、优先级、原尺寸及扩选外像素检查。');
 })().catch((error) => {
   console.error(error);
   process.exitCode = 1;

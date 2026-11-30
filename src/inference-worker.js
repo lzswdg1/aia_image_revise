@@ -18,7 +18,7 @@ async function run(job, stage) {
   if (type === 'erase') {
     stage('读取选区');
     const mask = await readMask(job.mask.file, image.width, image.height);
-    const metrics = await models.erase(image, mask, job.mask.bbox, asset('result'), stage);
+    const metrics = await models.erase(image, mask, job.mask.bbox, asset('result'), stage, job.featherRadius);
     return { result: { width: image.width, height: image.height, ...metrics } };
   }
 

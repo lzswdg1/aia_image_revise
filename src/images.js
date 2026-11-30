@@ -4,6 +4,7 @@ const MAX_PIXELS = 7680 * 4320;
 const MAX_SIDE = 7680;
 const PREVIEW_SIDE = 1200;
 const MAX_EXPAND_RADIUS = 24;
+const MAX_FEATHER_RADIUS = 12;
 const options = { limitInputPixels: MAX_PIXELS };
 
 function rgb(input) {
@@ -146,6 +147,52 @@ function expandMask(mask, width, height, radius) {
   return mask;
 }
 
+function featherAlpha(mask, imageWidth, crop, radius) {
+  const { left, top, width, height } = crop;
+  const limit = radius + 1;
+  const distance = Buffer.alloc(width * height);
+
+  // Measure distance to unselected pixels within the image. The image edge
+  // itself is not a seam, so do not fade a selection towards that edge.
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const i = y * width + x;
+      if (!mask[(top + y) * imageWidth + left + x]) continue;
+      let nearest = x > 0 ? distance[i - 1] + 1 : limit;
+      if (y > 0) {
+        const above = i - width;
+        nearest = Math.min(nearest, distance[above] + 1);
+        if (x > 0) nearest = Math.min(nearest, distance[above - 1] + 1);
+        if (x + 1 < width) nearest = Math.min(nearest, distance[above + 1] + 1);
+      }
+      distance[i] = Math.min(limit, nearest);
+    }
+  }
+
+  for (let y = height - 1; y >= 0; y--) {
+    for (let x = width - 1; x >= 0; x--) {
+      const i = y * width + x;
+      if (!distance[i]) continue;
+      let nearest = x + 1 < width ? distance[i + 1] + 1 : limit;
+      if (y + 1 < height) {
+        const below = i + width;
+        nearest = Math.min(nearest, distance[below] + 1);
+        if (x > 0) nearest = Math.min(nearest, distance[below - 1] + 1);
+        if (x + 1 < width) nearest = Math.min(nearest, distance[below + 1] + 1);
+      }
+      distance[i] = Math.min(distance[i], nearest);
+    }
+  }
+
+  const alpha = Array.from({ length: limit + 1 }, (_, index) => {
+    const t = index / limit;
+    return Math.round(255 * t * t * (3 - 2 * t));
+  });
+  for (let i = 0; i < distance.length; i++) distance[i] = alpha[distance[i]];
+  return distance;
+}
+
 module.exports = {
-  MAX_PIXELS, MAX_SIDE, MAX_EXPAND_RADIUS, rgb, gray, prepareImage, readMask, writeMask, paintStrokes, expandMask,
+  MAX_PIXELS, MAX_SIDE, MAX_EXPAND_RADIUS, MAX_FEATHER_RADIUS,
+  rgb, gray, prepareImage, readMask, writeMask, paintStrokes, expandMask, featherAlpha,
 };

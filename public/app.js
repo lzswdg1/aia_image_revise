@@ -3,6 +3,7 @@ const state = {
   image: null, mask: null, points: [], label: 1, mode: 'point', revision: 0,
   jobs: new Map(), erasing: new Set(), pendingMask: false, applying: false,
   drawingHistory: [], pointBase: null, expandedMask: null, expansionRadius: 0, expanding: false,
+  featherRadius: 0,
 };
 const types = { upload: '图片上传', segment: '点选分割', mask: '校验 mask', draw: '手绘选区', expand: '扩选预览', erase: '局部擦除' };
 const brush = new Brush(el('drawing'), el('preview'), el('overlay'), () => {
@@ -125,6 +126,9 @@ function renderSelection() {
   el('expand-preview').disabled = busy || state.expanding || Boolean(state.expandedMask)
     || !state.expansionRadius || (!mask && !draft);
   el('expand-status').textContent = expansionStatus();
+  el('feather-radius').disabled = busy || (!effectiveMask && !draft);
+  el('feather-radius').value = state.featherRadius;
+  el('feather-value').textContent = state.featherRadius + ' px';
   el('points').replaceChildren(...points.map(({ x, y, label }) => {
     const dot = document.createElement('span');
     dot.className = label ? 'point' : 'point negative';
@@ -155,6 +159,7 @@ function clearSelection() {
   state.pointBase = null;
   state.drawingHistory = [];
   state.expansionRadius = 0;
+  state.featherRadius = 0;
   invalidateExpansion();
   state.pendingMask = false;
   state.applying = false;
@@ -268,6 +273,13 @@ el('expand-radius').addEventListener('input', (event) => {
   state.expansionRadius = Number(event.target.value);
   state.revision++;
   invalidateExpansion();
+  el('result-panel').hidden = true;
+  renderSelection();
+});
+
+el('feather-radius').addEventListener('input', (event) => {
+  state.featherRadius = Number(event.target.value);
+  state.revision++;
   el('result-panel').hidden = true;
   renderSelection();
 });
@@ -422,19 +434,20 @@ el('mask-input').addEventListener('change', async (event) => {
 });
 
 el('erase').addEventListener('click', async () => {
-  const { image, revision } = state;
+  const { image, revision, featherRadius } = state;
   const mask = brush.dirty ? await applyDrawing() : state.expandedMask ?? state.mask;
   if (!image || !mask || mask.areaRatio > 0.5 || revision !== state.revision || state.erasing.has(mask.id)) return;
   state.erasing.add(mask.id);
   renderSelection();
   try {
     hint('正在擦除选区');
-    const result = await job('/api/erasures', { imageId: image.id, maskId: mask.id });
+    const result = await job('/api/erasures', { imageId: image.id, maskId: mask.id, featherRadius });
     if (revision !== state.revision) return;
     comparison.show(image, result, mask.bbox);
     el('download').href = result.imageUrl;
     el('result-info').textContent = result.width + ' × ' + result.height + ' px · 裁剪 ' +
-      result.crop.width + ' × ' + result.crop.height + ' · 推理 ' + result.inferenceMs + ' ms';
+      result.crop.width + ' × ' + result.crop.height + ' · 推理 ' + result.inferenceMs + ' ms' +
+      (result.featherRadius ? ' · 边缘融合 ' + result.featherRadius + ' px' : '');
     el('result-panel').hidden = false;
     hint('擦除完成');
   } catch (error) {

@@ -69,6 +69,11 @@
             <button id="expand-preview" disabled>预览扩选</button>
             <p id="expand-status" role="status">按原图像素计算</p>
           </div>
+          <div class="expand-controls">
+            <div class="heading"><label for="feather-radius">边缘融合</label><output id="feather-value" for="feather-radius">0 px</output></div>
+            <input id="feather-radius" type="range" min="0" max="12" value="0" aria-describedby="feather-hint" disabled>
+            <p id="feather-hint">在选区内柔化接缝。目标边缘较紧时，先扩选再融合。</p>
+          </div>
           <button class="primary" id="erase" disabled>擦除选区</button>
         </section>
         <section class="panel tasks">
