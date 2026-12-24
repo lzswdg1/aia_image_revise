@@ -1,0 +1,40 @@
+{
+  "name": "gemini-image-agent-poc",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev": "tsx watch src/main.ts",
+    "dev:web": "vite --config web/vite.config.ts",
+    "build": "vite build --config web/vite.config.ts",
+    "start": "tsx src/main.ts",
+    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p web/tsconfig.json --noEmit",
+    "test": "node --import tsx --test tests/*.test.ts",
+    "verify:step1": "tsx scripts/step1-verify.ts",
+    "demo": "tsx scripts/demo.ts",
+    "verify:ui": "tsx scripts/ui-smoke.ts",
+    "start:fixture": "LLM_PROVIDER=fixture IMAGE_BACKEND=fixture tsx src/main.ts"
+  },
+  "dependencies": {
+    "@fastify/static": "8.3.0",
+    "@google/genai": "3.12.0",
+    "fastify": "5.6.2",
+    "openai": "7.0.0",
+    "react": "19.2.4",
+    "react-dom": "19.2.4",
+    "sharp": "0.34.5"
+  },
+  "devDependencies": {
+    "@types/node": "24.10.1",
+    "@types/react": "19.2.7",
+    "@types/react-dom": "19.2.3",
+    "@vitejs/plugin-react": "5.1.1",
+    "playwright-core": "^1.67.0-alpha-2026-12-17",
+    "tsx": "4.20.6",
+    "typescript": "5.9.3",
+    "vite": "7.2.4"
+  }
+}
