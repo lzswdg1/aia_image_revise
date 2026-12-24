@@ -373,6 +373,16 @@ export function CanvasEditor({
         const touched = await touchPromiseRef.current;
         if (touched) latestDoc = touched;
       }
+      // A pending local mask can outlive an unrelated revision bump (for
+      // example: draw first, then send a chat turn, then confirm). Take the
+      // authoritative revision from the server right before submitting; the
+      // server still rejects genuinely concurrent changes with 409.
+      const fresh = await api.getDocument(doc.id);
+      latestDoc = fresh.document;
+      onDocument(latestDoc);
+      if (latestDoc.currentVersionId !== version.id) {
+        throw new Error('画布版本已变化，请重新框选后再确认');
+      }
       const imageData = mask.getContext('2d')!.getImageData(0, 0, mask.width, mask.height);
       const bbox = computeBBox(imageData, mask.width, mask.height);
       if (!bbox) throw new Error('选区为空（没有白色像素），请先涂抹或框选');
